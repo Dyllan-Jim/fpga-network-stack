@@ -1,8 +1,8 @@
 `timescale 1ns / 1ps
 `default_nettype none
 
-`define USE_DDR
-`define ECHO_SERVER
+// `define USE_DDR
+// `define ECHO_SERVER
 //`define IPERF_CLIENT
 `define UDP
 
@@ -321,25 +321,32 @@ wire [15:0] regSessionCount;
 
 
 network_stack #(
-     .IP_SUBNET_MASK     (32'h00FFFFFF), //reverse
-     .IP_DEFAULT_GATEWAY     (32'h01D4010A) //reverse //TODO fix this
-     )
+	.WIDTH				(64),
+	.MAC_ADDRESS		(48'hE59D02350A00),
+	.IPV4_ADDRESS		(32'h1D_05_A8_C0),		
+	.IP_SUBNET_MASK     (32'h00FFFFFF), //reverse
+	.IP_DEFAULT_GATEWAY	(32'h01_05_A8_C0), //reverse //TODO fix this
+	.DHCP_EN			(0),
+	.TCP_EN				(1),
+	.RX_DDR_BYPASS_EN	(0),
+	.UDP_EN				(1)
+)
  network_stack_inst (
- .aclk                           (aclk),
- .aresetn                        (aresetn),
+ .net_clk                      (aclk),
+ .net_aresetn                  (aresetn),
  
  // network interface streams
- .AXI_M_Stream_TVALID            (axis_net_tx_data_tvalid),
- .AXI_M_Stream_TREADY            (axis_net_tx_data_tready),
- .AXI_M_Stream_TDATA             (axis_net_tx_data_tdata),
- .AXI_M_Stream_TKEEP             (axis_net_tx_data_tkeep),
- .AXI_M_Stream_TLAST             (axis_net_tx_data_tlast),
+ .m_axis_net_TVALID            (axis_net_tx_data_tvalid),
+ .m_axis_net_TREADY            (axis_net_tx_data_tready),
+ .m_axis_net_TDATA             (axis_net_tx_data_tdata),
+ .m_axis_net_TKEEP             (axis_net_tx_data_tkeep),
+ .m_axis_net_TLAST             (axis_net_tx_data_tlast),
  
- .AXI_S_Stream_TVALID            (axis_net_rx_data_tvalid),
- .AXI_S_Stream_TREADY            (axis_net_rx_data_tready),
- .AXI_S_Stream_TDATA             (axis_net_rx_data_tdata),
- .AXI_S_Stream_TKEEP             (axis_net_rx_data_tkeep),
- .AXI_S_Stream_TLAST             (axis_net_rx_data_tlast),
+ .s_axis_net_TVALID            (axis_net_rx_data_tvalid),
+ .s_axis_net_TREADY            (axis_net_rx_data_tready),
+ .s_axis_net_TDATA             (axis_net_rx_data_tdata),
+ .s_axis_net_TKEEP             (axis_net_rx_data_tkeep),
+ .s_axis_net_TLAST             (axis_net_rx_data_tlast),
  
  // memory rx cmd streams
  .m_axis_rxread_cmd_TVALID       (axis_rxread_cmd_tvalid),
@@ -431,31 +438,24 @@ network_stack #(
  `ifdef UDP
  //UPD interface
  //RX
- .m_axis_udp_metadata_TVALID     (axis_rx_udp_metadata_tvalid),
- .m_axis_udp_metadata_TREADY     (axis_rx_udp_metadata_tready),
- .m_axis_udp_metadata_TDATA      (axis_rx_udp_metadata_tdata),
- .m_axis_udp_data_TVALID         (axis_rx_udp_data_tvalid),
- .m_axis_udp_data_TREADY         (axis_rx_udp_data_tready),
- .m_axis_udp_data_TDATA          (axis_rx_udp_data_tdata),
- .m_axis_udp_data_TKEEP          (axis_rx_udp_data_tkeep),
- .m_axis_udp_data_TLAST          (axis_rx_udp_data_tlast),
+ .m_axis_udp_rx_metadata_TVALID     (axis_rx_udp_metadata_tvalid),
+ .m_axis_udp_rx_metadata_TREADY     (axis_rx_udp_metadata_tready),
+ .m_axis_udp_rx_metadata_TDATA      (axis_rx_udp_metadata_tdata),
+ .m_axis_udp_rx_data_TVALID         (axis_rx_udp_data_tvalid),
+ .m_axis_udp_rx_data_TREADY         (axis_rx_udp_data_tready),
+ .m_axis_udp_rx_data_TDATA          (axis_rx_udp_data_tdata),
+ .m_axis_udp_rx_data_TKEEP          (axis_rx_udp_data_tkeep),
+ .m_axis_udp_rx_data_TLAST          (axis_rx_udp_data_tlast),
  //TX
- .s_axis_udp_metadata_TVALID     (axis_tx_udp_metadata_tvalid),
- .s_axis_udp_metadata_TREADY     (axis_tx_udp_metadata_tready),
- .s_axis_udp_metadata_TDATA      (axis_tx_udp_metadata_tdata),
- .s_axis_udp_data_TVALID         (axis_tx_udp_data_tvalid),
- .s_axis_udp_data_TREADY         (axis_tx_udp_data_tready),
- .s_axis_udp_data_TDATA          (axis_tx_udp_data_tdata),
- .s_axis_udp_data_TKEEP          (axis_tx_udp_data_tkeep),
- .s_axis_udp_data_TLAST          (axis_tx_udp_data_tlast),
+ .s_axis_udp_tx_metadata_TVALID     (axis_tx_udp_metadata_tvalid),
+ .s_axis_udp_tx_metadata_TREADY     (axis_tx_udp_metadata_tready),
+ .s_axis_udp_tx_metadata_TDATA      (axis_tx_udp_metadata_tdata),
+ .s_axis_udp_tx_data_TVALID         (axis_tx_udp_data_tvalid),
+ .s_axis_udp_tx_data_TREADY         (axis_tx_udp_data_tready),
+ .s_axis_udp_tx_data_TDATA          (axis_tx_udp_data_tdata),
+ .s_axis_udp_tx_data_TKEEP          (axis_tx_udp_data_tkeep),
+ .s_axis_udp_tx_data_TLAST          (axis_tx_udp_data_tlast)
  `endif
- .ip_address_in(local_ip_address),
- .ip_address_out(ip_address_out),
- .regSessionCount_V(regSessionCount),
- .regSessionCount_V_ap_vld(regSessionCount_valid),
-
- .board_number(gpio_switch[3:0]),
- .subnet_number(gpio_switch[5:4])
  
  );
  
@@ -507,7 +507,7 @@ network_stack #(
    .ap_rst_n(aresetn)                                                    // input wire aresetn
  );*/
  
- 
+ /*
  `ifdef ECHO_SERVER
  echo_server_application_ip echo_server (
    .m_axis_close_connection_TVALID(axis_close_connection_tvalid),      // output wire m_axis_close_connection_TVALID
@@ -624,7 +624,7 @@ network_stack #(
    .aresetn(aresetn)                                                    // input wire aresetn
  );
  `endif
- 
+ */
  /*
   * UDP Application Module
   */

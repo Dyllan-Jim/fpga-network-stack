@@ -28,31 +28,31 @@
 `default_nettype none
 
 `define IP_VERSION4
-`define POINTER_CHASING
+// `define POINTER_CHASING
 
 `include "davos_types.svh"
-
+//`include "network_inif.svh"
 module network_stack #(
-    parameter NET_BANDWIDTH = 10,
     parameter WIDTH = 64,
     parameter MAC_ADDRESS = 48'hE59D02350A00, // LSB first, 00:0A:35:02:9D:E5
     parameter IPV6_ADDRESS= 128'hE59D_02FF_FF35_0A02_0000_0000_0000_80FE, //LSB first: FE80_0000_0000_0000_020A_35FF_FF02_9DE5,
-    parameter IP_SUBNET_MASK = 32'h00FFFFFF,
-    parameter IP_DEFAULT_GATEWAY = 32'h00000000,
+    parameter IPV4_ADDRESS= 32'h1D_05_A8_C0,  // LSB first, c0:a8:05:1d 192.168.5.29
+	parameter IP_SUBNET_MASK = 32'h00FFFFFF,
+    parameter IP_DEFAULT_GATEWAY = 32'h01_05_A8_C0,	//LSB first,192.168.5.1
     parameter DHCP_EN   = 0,
-    parameter TCP_EN = 0,
-    parameter RX_DDR_BYPASS_EN = 0,
-    parameter UDP_EN = 0,
+    parameter TCP_EN = 1,
+    parameter RX_DDR_BYPASS_EN = 1,
+    parameter UDP_EN = 1,
     parameter ROCE_EN = 0
 )(
     input wire          net_clk,
     input wire          net_aresetn,
-    input wire          pcie_clk,
-    input wire          pcie_aresetn,
+    // input wire          pcie_clk,
+    // input wire          pcie_aresetn,
 
     /* CONTROL INTERFACE */
-    axi_lite.slave      s_axil,
-    axi_mm.slave        s_axim,
+    // axi_lite.slave      s_axil,
+    // axi_mm.slave        s_axim,
 
     // network interface streams
     axi_stream.slave        s_axis_net,
@@ -60,16 +60,16 @@ module network_stack #(
 
     //RoCE Interface
     //DMA
-    axis_meta.rmaster       m_axis_roce_read_cmd,
-    axis_meta.rmaster       m_axis_roce_write_cmd,
-    axi_stream.slave        s_axis_roce_read_data,
-    axi_stream.rmaster      m_axis_roce_write_data,
+    // axis_meta.rmaster       m_axis_roce_read_cmd,
+    // axis_meta.rmaster       m_axis_roce_write_cmd,
+    // axi_stream.slave        s_axis_roce_read_data,
+    // axi_stream.rmaster      m_axis_roce_write_data,
 
     //Role
     //axis_mem_cmd.master     m_axis_roce_role_rx_cmd,
-    axis_meta.slave         s_axis_roce_role_tx_meta,
+    // axis_meta.slave         s_axis_roce_role_tx_meta,
     //axi_stream.master       m_axis_roce_role_rx_data,
-    axi_stream.slave        s_axis_roce_role_tx_data,
+    // axi_stream.slave        s_axis_roce_role_tx_data,
 
     //TCP/IP Interface
     // memory cmd streams
@@ -83,10 +83,10 @@ module network_stack #(
     axi_stream.master   m_axis_write_data[NUM_TCP_CHANNELS],
 
     //pointer chasing
-`ifdef POINTER_CHASING
-    axis_meta.master    m_axis_rx_pcmeta,
-    axis_meta.slave     s_axis_tx_pcmeta,
-`endif 
+// `ifdef POINTER_CHASING
+//     axis_meta.master    m_axis_rx_pcmeta,
+//     axis_meta.slave     s_axis_tx_pcmeta,
+// `endif 
 
     //Application interface streams
     axis_meta.slave     s_axis_listen_port,
@@ -112,6 +112,7 @@ module network_stack #(
     axi_stream.master   m_axis_udp_rx_data,
     axis_meta.slave     s_axis_udp_tx_metadata,
     axi_stream.slave    s_axis_udp_tx_data
+
     
  );
  
@@ -135,7 +136,7 @@ axi_stream #(.WIDTH(WIDTH))     axis_mie_to_intercon();
 
 //Slice connections on RX path
 axi_stream #(.WIDTH(WIDTH))     axis_arp_to_arp_slice();
-axi_stream #(.WIDTH(64))     axis_icmp_to_icmp_slice(); //TODO
+axi_stream #(.WIDTH(64))     axis_icmp_to_icmp_slice(); 
 
 //TCP
 axi_stream #(.WIDTH(WIDTH))     axis_iph_to_toe_slice();
@@ -216,6 +217,34 @@ reg[127:0] link_local_ipv6_address;
 //assign dhcp_ip_address_en = 1'b1;
 //assign dhcp_ip_address = 32'hD1D4010A;
 
+// wire set_ip_addr_valid;
+// wire [31:0] set_ip_addr_data;
+// reg[31:0] local_ip_address;
+ wire[31:0]ip_address_used;
+
+// wire set_board_number_valid;
+// wire[3:0] set_board_number_data;
+// reg[3:0] board_number;
+
+
+// always @(posedge net_clk) begin
+//     if (~net_aresetn) begin
+//         local_ip_address <= 32'hD1D4010B;
+//         board_number <= 0;
+//     end
+//     else begin
+//         if (set_ip_addr_valid) begin
+//             local_ip_address[7:0] <= set_ip_addr_data[31:24];
+//             local_ip_address[15:8] <= set_ip_addr_data[23:16];
+//             local_ip_address[23:16] <= set_ip_addr_data[15:8];
+//             local_ip_address[31:24] <= set_ip_addr_data[7:0];
+//         end
+//         if (set_board_number_valid) begin
+//             board_number <= set_board_number_data;
+//         end
+//     end
+// end
+
 always @(posedge net_clk)
 begin
     if (net_aresetn == 0) begin
@@ -230,13 +259,16 @@ begin
         link_local_ipv6_address <= 0;
     end
     else begin
-        mie_mac_address <= {MAC_ADDRESS[47:44], (MAC_ADDRESS[43:40]+board_number), MAC_ADDRESS[39:0]};
-        arp_mac_address <= {MAC_ADDRESS[47:44], (MAC_ADDRESS[43:40]+board_number), MAC_ADDRESS[39:0]};
-        ipv6_mac_address <= {MAC_ADDRESS[47:44], (MAC_ADDRESS[43:40]+board_number), MAC_ADDRESS[39:0]};
+        // mie_mac_address <= {MAC_ADDRESS[47:44], (MAC_ADDRESS[43:40]+board_number), MAC_ADDRESS[39:0]};
+        // arp_mac_address <= {MAC_ADDRESS[47:44], (MAC_ADDRESS[43:40]+board_number), MAC_ADDRESS[39:0]};
+        // ipv6_mac_address <= {MAC_ADDRESS[47:44], (MAC_ADDRESS[43:40]+board_number), MAC_ADDRESS[39:0]};
+		mie_mac_address <= 	MAC_ADDRESS;
+		arp_mac_address <= 	MAC_ADDRESS;
+		ipv6_mac_address <=	MAC_ADDRESS;
         //link_local_ipv6_address[127:80] <= ipv6_mac_address;
         //link_local_ipv6_address[15:0] <= 16'h80fe; // fe80
         //link_local_ipv6_address[79:16] <= 64'h0000_0000_0000_0000;
-        link_local_ipv6_address <= {IPV6_ADDRESS[127:120]+board_number, IPV6_ADDRESS[119:0]};
+        link_local_ipv6_address <= {IPV6_ADDRESS[127:120], IPV6_ADDRESS[119:0]};
         if (DHCP_EN == 1) begin
             if (dhcp_ip_address_en == 1'b1) begin
                 iph_ip_address <= dhcp_ip_address;
@@ -245,11 +277,11 @@ begin
             end
         end
         else begin
-            iph_ip_address <= local_ip_address;
-            arp_ip_address <= local_ip_address;
-            toe_ip_address <= local_ip_address;
+            iph_ip_address <= IPV4_ADDRESS;
+            arp_ip_address <= IPV4_ADDRESS;
+            toe_ip_address <= IPV4_ADDRESS;
             ip_subnet_mask <= IP_SUBNET_MASK;
-            ip_default_gateway <= {local_ip_address[31:28], 8'h01, local_ip_address[23:0]};
+            ip_default_gateway <= IP_DEFAULT_GATEWAY;
         end
     end
 end
@@ -331,7 +363,7 @@ udp_stack #(
       .s_axis_udp_tx_metadata(s_axis_udp_tx_metadata),
       .s_axis_udp_tx_data(s_axis_udp_tx_data),
       
-      .local_ip_address(local_ip_address[31:0]),
+      .local_ip_address(IPV4_ADDRESS[31:0]),
       .listen_port(16'h1389)
       
 );
@@ -342,29 +374,29 @@ udp_stack #(
  
 //`define ENABLE_DROP
 
-`ifdef ENABLE_DROP 
-wire        roce_2_drop_valid;
-wire        roce_2_drop_ready; 
-wire[63:0]  roce_2_drop_data; 
-wire[7:0]   roce_2_drop_keep; 
-wire        roce_2_drop_last; 
+// `ifdef ENABLE_DROP 
+// wire        roce_2_drop_valid;
+// wire        roce_2_drop_ready; 
+// wire[63:0]  roce_2_drop_data; 
+// wire[7:0]   roce_2_drop_keep; 
+// wire        roce_2_drop_last; 
  
-test_dropper_ip test_dropper_inst (
-   .dropFrequency_V(16'd10),        // input wire [15 : 0] dropFrequency_V
-   .m_axis_data_TVALID(axi_udp_to_udp_slice_tvalid),  // output wire m_axis_data_TVALID
-   .m_axis_data_TREADY(axi_udp_to_udp_slice_tready),  // input wire m_axis_data_TREADY
-   .m_axis_data_TDATA(axi_udp_to_udp_slice_tdata),    // output wire [63 : 0] m_axis_data_TDATA
-   .m_axis_data_TKEEP(axi_udp_to_udp_slice_tkeep),    // output wire [7 : 0] m_axis_data_TKEEP
-   .m_axis_data_TLAST(axi_udp_to_udp_slice_tlast),    // output wire [0 : 0] m_axis_data_TLAST
-   .s_axis_data_TVALID(roce_2_drop_valid),  // input wire s_axis_data_TVALID
-   .s_axis_data_TREADY(roce_2_drop_ready),  // output wire s_axis_data_TREADY
-   .s_axis_data_TDATA(roce_2_drop_data),    // input wire [63 : 0] s_axis_data_TDATA
-   .s_axis_data_TKEEP(roce_2_drop_keep),    // input wire [7 : 0] s_axis_data_TKEEP
-   .s_axis_data_TLAST(roce_2_drop_last),    // input wire [0 : 0] s_axis_data_TLAST
-   .aclk(net_clk),                              // input wire aclk
-   .aresetn(aresetn_reg)                        // input wire aresetn
- );
-`endif
+// test_dropper_ip test_dropper_inst (
+//    .dropFrequency_V(16'd10),        // input wire [15 : 0] dropFrequency_V
+//    .m_axis_data_TVALID(axi_udp_to_udp_slice_tvalid),  // output wire m_axis_data_TVALID
+//    .m_axis_data_TREADY(axi_udp_to_udp_slice_tready),  // input wire m_axis_data_TREADY
+//    .m_axis_data_TDATA(axi_udp_to_udp_slice_tdata),    // output wire [63 : 0] m_axis_data_TDATA
+//    .m_axis_data_TKEEP(axi_udp_to_udp_slice_tkeep),    // output wire [7 : 0] m_axis_data_TKEEP
+//    .m_axis_data_TLAST(axi_udp_to_udp_slice_tlast),    // output wire [0 : 0] m_axis_data_TLAST
+//    .s_axis_data_TVALID(roce_2_drop_valid),  // input wire s_axis_data_TVALID
+//    .s_axis_data_TREADY(roce_2_drop_ready),  // output wire s_axis_data_TREADY
+//    .s_axis_data_TDATA(roce_2_drop_data),    // input wire [63 : 0] s_axis_data_TDATA
+//    .s_axis_data_TKEEP(roce_2_drop_keep),    // input wire [7 : 0] s_axis_data_TKEEP
+//    .s_axis_data_TLAST(roce_2_drop_last),    // input wire [0 : 0] s_axis_data_TLAST
+//    .aclk(net_clk),                              // input wire aclk
+//    .aresetn(aresetn_reg)                        // input wire aresetn
+//  );
+// `endif
 
 /*
  * RoCEv2
@@ -390,7 +422,7 @@ assign axis_ipv6_to_intercon.last = 1'b0;
 `endif
 
 
-
+/*
 roce_stack #(
     .ROCE_EN(ROCE_EN),
     .WIDTH(WIDTH)
@@ -450,7 +482,7 @@ roce_stack #(
     .psn_drop_pkg_count_valid(regInvalidPsnDropCount_valid),
     .psn_drop_pkg_count_data(regInvalidPsnDropCount)
 );
-
+*/
 
 //assign axi_iph_to_toe_slice_tready = 1'b1;
 generate
@@ -569,7 +601,7 @@ ip_handler_ip ip_handler_inst (
 .s_axis_raw_TKEEP(axis_slice_to_ibh.keep),
 .s_axis_raw_TLAST(axis_slice_to_ibh.last),
 
-.myIpAddress_V(iph_ip_address),
+.myIpAddress(iph_ip_address),
 
 .ap_clk(net_clk), // input aclk
 .ap_rst_n(net_aresetn) // input aresetn
@@ -589,21 +621,21 @@ mac_ip_encode_ip mac_ip_encode_inst (
 .m_axis_ip_TDATA(axis_mie_to_intercon.data),
 .m_axis_ip_TKEEP(axis_mie_to_intercon.keep),
 .m_axis_ip_TLAST(axis_mie_to_intercon.last),
-.m_axis_arp_lookup_request_V_V_TVALID(axis_arp_lookup_request_TVALID),
-.m_axis_arp_lookup_request_V_V_TREADY(axis_arp_lookup_request_TREADY),
-.m_axis_arp_lookup_request_V_V_TDATA(axis_arp_lookup_request_TDATA),
+.m_axis_arp_lookup_request_TVALID(axis_arp_lookup_request_TVALID),
+.m_axis_arp_lookup_request_TREADY(axis_arp_lookup_request_TREADY),
+.m_axis_arp_lookup_request_TDATA(axis_arp_lookup_request_TDATA),
 .s_axis_ip_TVALID(axis_intercon_to_mie.valid),
 .s_axis_ip_TREADY(axis_intercon_to_mie.ready),
 .s_axis_ip_TDATA(axis_intercon_to_mie.data),
 .s_axis_ip_TKEEP(axis_intercon_to_mie.keep),
 .s_axis_ip_TLAST(axis_intercon_to_mie.last),
-.s_axis_arp_lookup_reply_V_TVALID(axis_arp_lookup_reply_TVALID),
-.s_axis_arp_lookup_reply_V_TREADY(axis_arp_lookup_reply_TREADY),
-.s_axis_arp_lookup_reply_V_TDATA(axis_arp_lookup_reply_TDATA),
+.s_axis_arp_lookup_reply_TVALID(axis_arp_lookup_reply_TVALID),
+.s_axis_arp_lookup_reply_TREADY(axis_arp_lookup_reply_TREADY),
+.s_axis_arp_lookup_reply_TDATA(axis_arp_lookup_reply_TDATA),
 
-.myMacAddress_V(mie_mac_address),                                    // input wire [47 : 0] regMacAddress_V
-.regSubNetMask_V(ip_subnet_mask),                                    // input wire [31 : 0] regSubNetMask_V
-.regDefaultGateway_V(ip_default_gateway),                            // input wire [31 : 0] regDefaultGateway_V
+.myMacAddress(mie_mac_address),                                    // input wire [47 : 0] regMacAddress_V
+.regSubNetMask(ip_subnet_mask),                                    // input wire [31 : 0] regSubNetMask_V
+.regDefaultGateway(ip_default_gateway),                            // input wire [31 : 0] regDefaultGateway_V
   
 .ap_clk(net_clk), // input aclk
 .ap_rst_n(net_aresetn) // input aresetn
@@ -1103,30 +1135,30 @@ arp_server_subnet_ip arp_server_inst(
 .m_axis_TDATA(axis_arp_to_arp_slice.data),
 .m_axis_TKEEP(axis_arp_to_arp_slice.keep),
 .m_axis_TLAST(axis_arp_to_arp_slice.last),
-.m_axis_arp_lookup_reply_V_TVALID(axis_arp_lookup_reply_TVALID),
-.m_axis_arp_lookup_reply_V_TREADY(axis_arp_lookup_reply_TREADY),
-.m_axis_arp_lookup_reply_V_TDATA(axis_arp_lookup_reply_TDATA),
-.m_axis_host_arp_lookup_reply_V_TVALID(axis_host_arp_lookup_reply_TVALID),
-.m_axis_host_arp_lookup_reply_V_TREADY(axis_host_arp_lookup_reply_TREADY),
-.m_axis_host_arp_lookup_reply_V_TDATA(axis_host_arp_lookup_reply_TDATA),
+.m_axis_arp_lookup_reply_TVALID(axis_arp_lookup_reply_TVALID),
+.m_axis_arp_lookup_reply_TREADY(axis_arp_lookup_reply_TREADY),
+.m_axis_arp_lookup_reply_TDATA(axis_arp_lookup_reply_TDATA),
+.m_axis_host_arp_lookup_reply_TVALID(axis_host_arp_lookup_reply_TVALID),
+.m_axis_host_arp_lookup_reply_TREADY(axis_host_arp_lookup_reply_TREADY),
+.m_axis_host_arp_lookup_reply_TDATA(axis_host_arp_lookup_reply_TDATA),
 .s_axis_TVALID(axis_arp_slice_to_arp.valid),
 .s_axis_TREADY(axis_arp_slice_to_arp.ready),
 .s_axis_TDATA(axis_arp_slice_to_arp.data),
 .s_axis_TKEEP(axis_arp_slice_to_arp.keep),
 .s_axis_TLAST(axis_arp_slice_to_arp.last),
-.s_axis_arp_lookup_request_V_V_TVALID(axis_arp_lookup_request_TVALID),
-.s_axis_arp_lookup_request_V_V_TREADY(axis_arp_lookup_request_TREADY),
-.s_axis_arp_lookup_request_V_V_TDATA(axis_arp_lookup_request_TDATA),
-.s_axis_host_arp_lookup_request_V_V_TVALID(axis_host_arp_lookup_request_TVALID),
-.s_axis_host_arp_lookup_request_V_V_TREADY(axis_host_arp_lookup_request_TREADY),
-.s_axis_host_arp_lookup_request_V_V_TDATA(axis_host_arp_lookup_request_TDATA),
+.s_axis_arp_lookup_request_TVALID(axis_arp_lookup_request_TVALID),
+.s_axis_arp_lookup_request_TREADY(axis_arp_lookup_request_TREADY),
+.s_axis_arp_lookup_request_TDATA(axis_arp_lookup_request_TDATA),
+.s_axis_host_arp_lookup_request_TVALID(axis_host_arp_lookup_request_TVALID),
+.s_axis_host_arp_lookup_request_TREADY(axis_host_arp_lookup_request_TREADY),
+.s_axis_host_arp_lookup_request_TDATA(axis_host_arp_lookup_request_TDATA),
 
-.myMacAddress_V(arp_mac_address),
-.myIpAddress_V(arp_ip_address),
-.regRequestCount_V(arp_request_pkg_counter),
-.regRequestCount_V_ap_vld(),
-.regReplyCount_V(arp_reply_pkg_counter),
-.regReplyCount_V_ap_vld(),
+.myMacAddress(arp_mac_address),
+.myIpAddress(arp_ip_address),
+.regRequestCount(arp_request_pkg_counter),
+.regRequestCount_ap_vld(),
+.regReplyCount(arp_reply_pkg_counter),
+.regReplyCount_ap_vld(),
 
 .ap_clk(net_clk), // input aclk
 .ap_rst_n(net_aresetn) // input aresetn
@@ -1381,11 +1413,14 @@ wire          regCrcDropPkgCount_valid;
 wire[31:0]    regInvalidPsnDropCount;
 wire          regInvalidPsnDropCount_valid;
 
+assign	axis_host_arp_lookup_request_TVALID = 1'b0;
+assign	axis_host_arp_lookup_request_TDATA	= 32'b0;
+assign	axis_host_arp_lookup_reply_TREADY = 1'b0;
 // tx metadata
 axis_meta #(.WIDTH(160))    axis_tx_metadata();
 axis_meta #(.WIDTH(160))    axis_host_tx_metadata();
 
- 
+/* 
 network_controller controller_inst(
     .pcie_clk(pcie_clk),
     .pcie_aresetn(pcie_aresetn),
@@ -1461,56 +1496,31 @@ network_controller controller_inst(
     .set_board_number_data(set_board_number_data)
 
 );
+*/
 
 
-wire set_ip_addr_valid;
-wire [31:0] set_ip_addr_data;
-reg[31:0] local_ip_address;
-wire[31:0]ip_address_used;
 
-wire set_board_number_valid;
-wire[3:0] set_board_number_data;
-reg[3:0] board_number;
-
-always @(posedge net_clk) begin
-    if (~net_aresetn) begin
-        local_ip_address <= 32'hD1D4010B;
-        board_number <= 0;
-    end
-    else begin
-        if (set_ip_addr_valid) begin
-            local_ip_address[7:0] <= set_ip_addr_data[31:24];
-            local_ip_address[15:8] <= set_ip_addr_data[23:16];
-            local_ip_address[23:16] <= set_ip_addr_data[15:8];
-            local_ip_address[31:24] <= set_ip_addr_data[7:0];
-        end
-        if (set_board_number_valid) begin
-            board_number <= set_board_number_data;
-        end
-    end
-end
-
-axis_interconnect_merger_160 tx_metadata_merger (
-  .ACLK(net_clk),                                  // input wire ACLK
-  .ARESETN(net_aresetn),                            // input wire ARESETN
-  .S00_AXIS_ACLK(net_clk),                // input wire S00_AXIS_ACLK
-  .S00_AXIS_ARESETN(net_aresetn),          // input wire S00_AXIS_ARESETN
-  .S00_AXIS_TVALID(axis_host_tx_metadata.valid),            // input wire S00_AXIS_TVALID
-  .S00_AXIS_TREADY(axis_host_tx_metadata.ready),            // output wire S00_AXIS_TREADY
-  .S00_AXIS_TDATA(axis_host_tx_metadata.data),              // input wire [159 : 0] S00_AXIS_TDATA
-  .S01_AXIS_ACLK(net_clk),                // input wire S01_AXIS_ACLK
-  .S01_AXIS_ARESETN(net_aresetn),          // input wire S01_AXIS_ARESETN
-  .S01_AXIS_TVALID(s_axis_roce_role_tx_meta.valid),            // input wire S01_AXIS_TVALID
-  .S01_AXIS_TREADY(s_axis_roce_role_tx_meta.ready),            // output wire S01_AXIS_TREADY
-  .S01_AXIS_TDATA(s_axis_roce_role_tx_meta.data),              // input wire [159 : 0] S01_AXIS_TDATA
-  .M00_AXIS_ACLK(net_clk),                // input wire M00_AXIS_ACLK
-  .M00_AXIS_ARESETN(net_aresetn),          // input wire M00_AXIS_ARESETN
-  .M00_AXIS_TVALID(axis_tx_metadata.valid),            // output wire M00_AXIS_TVALID
-  .M00_AXIS_TREADY(axis_tx_metadata.ready),            // input wire M00_AXIS_TREADY
-  .M00_AXIS_TDATA(axis_tx_metadata.data),              // output wire [159 : 0] M00_AXIS_TDATA
-  .S00_ARB_REQ_SUPPRESS(1'b0),  // input wire S00_ARB_REQ_SUPPRESS
-  .S01_ARB_REQ_SUPPRESS(1'b0)  // input wire S01_ARB_REQ_SUPPRESS
-);
+// axis_interconnect_merger_160 tx_metadata_merger (
+//   .ACLK(net_clk),                                  // input wire ACLK
+//   .ARESETN(net_aresetn),                            // input wire ARESETN
+//   .S00_AXIS_ACLK(net_clk),                // input wire S00_AXIS_ACLK
+//   .S00_AXIS_ARESETN(net_aresetn),          // input wire S00_AXIS_ARESETN
+//   .S00_AXIS_TVALID(axis_host_tx_metadata.valid),            // input wire S00_AXIS_TVALID
+//   .S00_AXIS_TREADY(axis_host_tx_metadata.ready),            // output wire S00_AXIS_TREADY
+//   .S00_AXIS_TDATA(axis_host_tx_metadata.data),              // input wire [159 : 0] S00_AXIS_TDATA
+//   .S01_AXIS_ACLK(net_clk),                // input wire S01_AXIS_ACLK
+//   .S01_AXIS_ARESETN(net_aresetn),          // input wire S01_AXIS_ARESETN
+//   .S01_AXIS_TVALID(s_axis_roce_role_tx_meta.valid),            // input wire S01_AXIS_TVALID
+//   .S01_AXIS_TREADY(s_axis_roce_role_tx_meta.ready),            // output wire S01_AXIS_TREADY
+//   .S01_AXIS_TDATA(s_axis_roce_role_tx_meta.data),              // input wire [159 : 0] S01_AXIS_TDATA
+//   .M00_AXIS_ACLK(net_clk),                // input wire M00_AXIS_ACLK
+//   .M00_AXIS_ARESETN(net_aresetn),          // input wire M00_AXIS_ARESETN
+//   .M00_AXIS_TVALID(axis_tx_metadata.valid),            // output wire M00_AXIS_TVALID
+//   .M00_AXIS_TREADY(axis_tx_metadata.ready),            // input wire M00_AXIS_TREADY
+//   .M00_AXIS_TDATA(axis_tx_metadata.data),              // output wire [159 : 0] M00_AXIS_TDATA
+//   .S00_ARB_REQ_SUPPRESS(1'b0),  // input wire S00_ARB_REQ_SUPPRESS
+//   .S01_ARB_REQ_SUPPRESS(1'b0)  // input wire S01_ARB_REQ_SUPPRESS
+// );
 
 
 /*
@@ -1652,24 +1662,24 @@ always @(posedge net_clk) begin
             end
         end
         //roce data
-        if (m_axis_roce_write_data.valid && m_axis_roce_write_data.ready) begin
-            roce_data_rx_word_counter <= roce_data_rx_word_counter + 1;
-            if (m_axis_roce_write_data.last) begin
-                roce_data_rx_pkg_counter <= roce_data_rx_pkg_counter + 1;
-            end
-        end
-        if (s_axis_roce_read_data.valid && s_axis_roce_read_data.ready) begin
-            roce_data_tx_host_word_counter <= roce_data_tx_host_word_counter + 1;
-            if (s_axis_roce_read_data.last) begin
-                roce_data_tx_host_pkg_counter <= roce_data_tx_host_pkg_counter + 1;
-            end
-        end
-        if (s_axis_roce_role_tx_data.valid && s_axis_roce_role_tx_data.ready) begin
-            roce_data_tx_role_word_counter <= roce_data_tx_role_word_counter + 1;
-            if (s_axis_roce_role_tx_data.last) begin
-                roce_data_tx_role_pkg_counter <= roce_data_tx_role_pkg_counter + 1;
-            end
-        end
+//        if (m_axis_roce_write_data.valid && m_axis_roce_write_data.ready) begin
+//            roce_data_rx_word_counter <= roce_data_rx_word_counter + 1;
+//            if (m_axis_roce_write_data.last) begin
+//                roce_data_rx_pkg_counter <= roce_data_rx_pkg_counter + 1;
+//            end
+//        end
+//        if (s_axis_roce_read_data.valid && s_axis_roce_read_data.ready) begin
+//            roce_data_tx_host_word_counter <= roce_data_tx_host_word_counter + 1;
+//            if (s_axis_roce_read_data.last) begin
+//                roce_data_tx_host_pkg_counter <= roce_data_tx_host_pkg_counter + 1;
+//            end
+//        end
+//        if (s_axis_roce_role_tx_data.valid && s_axis_roce_role_tx_data.ready) begin
+//            roce_data_tx_role_word_counter <= roce_data_tx_role_word_counter + 1;
+//            if (s_axis_roce_role_tx_data.last) begin
+//                roce_data_tx_role_pkg_counter <= roce_data_tx_role_pkg_counter + 1;
+//            end
+//        end
     end
 end
 

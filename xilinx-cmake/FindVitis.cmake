@@ -74,7 +74,7 @@ mark_as_advanced(Vitis_HLS_INCLUDE_DIR)
 
 if(Vitis_VPP OR (Vitis_MAJOR_VERSION GREATER 2018) OR
    (Vitis_MAJOR_VERSION EQUAL 2018 AND Vitis_MINOR_VERSION GREATER 2))
-  set(VITIS_USE_XRT TRUE)
+  set(VITIS_USE_XRT FALSE)
 else()
   set(VITIS_USE_XRT FALSE)
 endif()
@@ -277,16 +277,10 @@ package_xo -xo_path ${TCL_XO_PATH} -kernel_name ${TCL_KERNEL_NAME} -force -ip_di
 endfunction()
 
 # Used for building IPs that can be later used by kernels
-function(add_vitis_ip
-         IP_TARGET)
+function(add_vitis_ip IP_TARGET)
 
   # Keyword arguments
-  cmake_parse_arguments(
-      IP
-      ""
-      "IP;VERSION;VENDOR;PLATFORM_PART"
-      "FILES;TB_FILES;DEPENDS;INCLUDE_DIRS;HLS_FLAGS;HLS_CONFIG;COMPILE_FLAGS;DISPLAY_NAME;DESCRIPTION"
-      ${ARGN})
+  cmake_parse_arguments(IP "" "IP;VERSION;VENDOR;PLATFORM_PART" "FILES;TB_FILES;DEPENDS;INCLUDE_DIRS;HLS_FLAGS;HLS_CONFIG;COMPILE_FLAGS;DISPLAY_NAME;DESCRIPTION" ${ARGN})
 
   # Verify that input is sane
   if(NOT IP_FILES)

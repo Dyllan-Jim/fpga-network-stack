@@ -22,7 +22,7 @@
 
 module vc709_10g_interface(
 // 200MHz reference clock input
-    input                          clk_ref_p,
+    input                          clk_ref_p,			//200Mhz
     input                          clk_ref_n,
     input                          reset,
     input                          aresetn,
@@ -33,7 +33,7 @@ module vc709_10g_interface(
     output                         i2c_mux_rst_n,
     output                         si5324_rst_n,
     // 156.25 MHz clock in
-    input                          xphy_refclk_p,
+    input                          xphy_refclk_p,		//156.25Mhz
     input                          xphy_refclk_n,
     
    output                         xphy0_txp,
